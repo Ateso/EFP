@@ -397,7 +397,8 @@ body {
 .btn-modal-save   { font-size: 11px; padding: 8px 18px; border-radius: 4px; cursor: pointer; background: var(--navy); color: #fff; border: none; }
 .btn-modal-cancel { font-size: 11px; padding: 8px 14px; border-radius: 4px; cursor: pointer; background: white; color: var(--muted); border: 1px solid var(--border); }
 .meal-ed-modal { max-width: 580px; }
-.meal-ed-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.meal-ed-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; align-items: start; }
+.meal-ed-grid > div { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow-sm); }
 .meal-ed-col-title { font-size: 12px; font-weight: 700; margin-bottom: 7px; padding-bottom: 5px; border-bottom: 1px solid var(--border); }
 .meal-ed-item { display: flex; align-items: center; gap: 5px; margin-bottom: 4px; }
 .meal-ed-input { flex: 1; border: 1px solid var(--border); border-radius: 3px; padding: 4px 7px; font-family: 'Lato',sans-serif; font-size: 12px; color: var(--text); outline: none; }
@@ -460,19 +461,6 @@ body {
   </div>
 </div>
 
-<!-- Meal Editor Modal -->
-<div class="modal-bg hidden" id="mealEditorModal">
-  <div class="modal meal-ed-modal">
-    <h2>Edit Meal Lists</h2>
-    <p>Click any item to edit. Use + to add, × to remove.</p>
-    <div class="meal-ed-grid" id="mealEditorGrid"></div>
-    <div class="modal-footer" style="margin-top:16px;">
-      <button class="btn-modal-cancel" onclick="closeMealEditor()">Close</button>
-      <button class="btn-modal-save" onclick="resetMealLists()">Reset to defaults</button>
-    </div>
-  </div>
-</div>
-
 <!-- Customize Modal -->
 <div class="modal-bg hidden" id="customizeModal">
   <div class="modal customize-modal">
@@ -527,7 +515,8 @@ body {
 <!-- Tabnav -->
 <div class="tabnav">
   <button class="tab active" onclick="showTab('week',this)">This Week</button>
-  <button class="tab" onclick="showTab('log',this)">Daily Log</button>
+  <button class="tab" id="tab-log" onclick="showTab('log',this)">Daily Log</button>
+  <button class="tab" id="tab-meals" onclick="showTab('meals',this)">Meal Lists</button>
 </div>
 
 <!-- Main -->
@@ -589,6 +578,23 @@ body {
         <button type="button" style="font-size:12px;font-weight:700;padding:7px 14px;border-radius:4px;cursor:pointer;background:var(--navy);color:#fff;border:1px solid var(--navy);" onclick="openMealEditor()">✎ Edit Meal Lists</button>
       </div>
       <div id="logCards"></div>
+    </div>
+  </div>
+
+  <!-- MEAL LISTS -->
+  <div class="section" id="section-meals">
+    <div class="log-layout">
+      <div class="log-header">
+        <div>
+          <h2 class="log-title" style="font-weight:300;">Meal Lists</h2>
+          <div class="log-sub">Edit any item. + Add puts a new item at the end of a list, × removes one. Changes save as you type.</div>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn-modal-cancel" onclick="resetMealLists()">Reset to defaults</button>
+          <button type="button" class="btn-modal-save" onclick="showTab('log',document.getElementById('tab-log'))">Back to Daily Log</button>
+        </div>
+      </div>
+      <div class="meal-ed-grid" id="mealEditorGrid"></div>
     </div>
   </div>
 
@@ -705,6 +711,8 @@ function showTab(id, btn){
   document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
   document.getElementById('section-'+id).classList.add('active');
   btn.classList.add('active');
+  if(id==='meals') buildMealEditorGrid();
+  if(id==='log') buildDailyLog();
 }
 function setSyncStatus(st,lbl){
   document.getElementById('syncDot').className='sync-dot '+st;
@@ -1153,11 +1161,11 @@ function buildCalendar(){
     ta.tabIndex=-1;
   });
 
-  // Pre-fill recurring treadmill blocks (Mon/Thu/Fri 8-9am) if cell is still empty
+  // Pre-fill recurring treadmill blocks (Mon/Thu/Fri at noon) if cell is still empty
   const TREADMILL_DAYS = [1, 4, 5]; // Mon=1, Thu=4, Fri=5
   weekdays.forEach((d, i) => {
     if (!TREADMILL_DAYS.includes(d.getDay())) return;
-    const key = 'cal-'+i+'-8-00';
+    const key = 'cal-'+i+'-12-00';
     const ta = document.querySelector('textarea[data-key="'+key+'"]');
     if (ta && !ta.value) ta.value = '🏃 Treadmill + Schwab Network';
   });
@@ -1585,15 +1593,14 @@ function saveCustomize(){
 }
 
 // ── MEAL EDITOR ───────────────────────────────────────────────────────────
-function openMealEditor(){ buildMealEditorGrid(); document.getElementById('mealEditorModal').classList.remove('hidden'); }
-function closeMealEditor(){ document.getElementById('mealEditorModal').classList.add('hidden'); buildDailyLog(); }
+function openMealEditor(){ showTab('meals', document.getElementById('tab-meals')); }
 function resetMealLists(){ if(!confirm('Reset all meal lists to defaults?')) return; localStorage.removeItem(MEAL_KEY); buildMealEditorGrid(); showToast('Meal lists reset'); }
 function buildMealEditorGrid(){
   const ml=getMeals(), grid=document.getElementById('mealEditorGrid');
   grid.innerHTML='';
   [['Breakfast','breakfast'],['Lunch','lunch'],['Dinner','dinner'],['Snacks','snacks']].forEach(([label,key])=>{
     const col=document.createElement('div');
-    col.innerHTML=`<div class="meal-ed-col-title">${label}</div><div id="mled-${key}"></div><button class="btn-meal-add" onclick="addMealItem('${key}')">+ Add</button>`;
+    col.innerHTML=`<h3 class="meal-ed-col-title" data-label="${label}">${label}</h3><div id="mled-${key}"></div><button type="button" class="btn-meal-add" onclick="addMealItem('${key}')">+ Add to ${label}</button>`;
     grid.appendChild(col);
     renderMealEdList(key,ml[key]);
   });
@@ -1604,8 +1611,9 @@ function renderMealEdList(key,items){
   items.forEach((item,idx)=>{
     if(item==='—') return;
     const row=document.createElement('div'); row.className='meal-ed-item';
-    row.innerHTML=`<input class="meal-ed-input" type="text" value="${item.replace(/"/g,'&quot;')}" oninput="updateMealItem('${key}',${idx},this.value)">
-      <button class="meal-ed-del" onclick="deleteMealItem('${key}',${idx})">×</button>`;
+    const safe=item.replace(/"/g,'&quot;');
+    row.innerHTML=`<input class="meal-ed-input" type="text" value="${safe}" aria-label="${key} item" oninput="updateMealItem('${key}',${idx},this.value)">
+      <button type="button" class="meal-ed-del" aria-label="Remove ${safe}" onclick="deleteMealItem('${key}',${idx})">×</button>`;
     c.appendChild(row);
   });
 }
